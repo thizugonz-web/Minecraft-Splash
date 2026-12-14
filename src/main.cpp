@@ -1,82 +1,50 @@
 #include "main.h"
-#include "settings/CustomSettings.h"
 
-$on_mod(Loaded) {
-    Mod::get()->addCustomSetting<ArrayListValue>("splashes", default_splashes);
-	Mod::get()->addCustomSetting<SectionSettingValue>("main-label", "none");
-	Mod::get()->addCustomSetting<SectionSettingValue>("splashes-label", "none");
-}
+class $modify(MyMenuLayer, MenuLayer) {
+    bool init() {
+        if (!MenuLayer::init()) return false;
 
-$execute {
-	if(!Mod::get()->setSavedValue<bool>("not-first-boot-after-1.2.2", true)) {
-		Mod::get()->setSavedValue<std::vector<std::vector<std::string>>>("splashes-vector", default_splashes);
-	}
-}
+        if (!onOpenRandom) {
+            std::random_device rd;
+            std::mt19937 gen(rd());
+            std::uniform_int_distribution<> distr(0, default_splashes.size() - 1);
+            splashIndex = distr(gen);
+            onOpenRandom = true;
+        }
 
-class $modify(MenuLayer) {
-	bool init() {
-		if (!MenuLayer::init()) return false;
-		if(!onOpenRandom) {
-			if(Mod::get()->getSavedValue<std::vector<std::vector<std::string>>>("splashes-vector").size() == (size_t)1) {
-				splashIndex = 0;
-			} else {
-				std::random_device rd;
-				std::mt19937 gen(rd()); 
-				std::uniform_int_distribution<std::mt19937::result_type> distr(0, Mod::get()->getSavedValue<std::vector<std::vector<std::string>>>("splashes-vector").size() - 1); 
-				splashIndex = distr(gen);
-			}
-			onOpenRandom = true;
-		}
-		auto splash = CCLabelBMFont::create(Mod::get()->getSavedValue<std::vector<std::vector<std::string>>>("splashes-vector")[splashIndex][0].c_str(), "goldFont.fnt");
-		splash->setScale(std::stof(Mod::get()->getSavedValue<std::vector<std::vector<std::string>>>("splashes-vector")[splashIndex][1]));
-		if(Mod::get()->getSettingValue<bool>("new-appearance")){
-			splash->setPosition({this->getChildByID("main-title")->getPositionX() + 167.f, this->getChildByID("main-title")->getPositionY() - 11.f});
-			splash->setRotation(-15.f);
-		} else {
-			if(CCDirector::get()->getWinSize().width / CCDirector::get()->getWinSize().height < 1.7f && CCDirector::get()->getWinSize().width / CCDirector::get()->getWinSize().height >= 1.5f) {
-				splash->setPosition({CCDirector::get()->getWinSize().width / 2 + 154.f, CCDirector::get()->getWinSize().height / 2 + 73.f});
-			} else if(CCDirector::get()->getWinSize().width / CCDirector::get()->getWinSize().height < 1.5f) {
-				splash->setPosition({CCDirector::get()->getWinSize().width / 2 + 132.f, CCDirector::get()->getWinSize().height / 2 + 86.f});
-			} else {
-				splash->setPosition({CCDirector::get()->getWinSize().width / 2 + 183.f, CCDirector::get()->getWinSize().height / 2 + 71.f});
-			}
-			splash->setRotation(-9.f);
-		}
-#ifdef GEODE_IS_MACOS
-		if(!Mod::get()->getSettingValue<bool>("dis-anim")) {
-			splash->runAction(CCRepeatForever::create(CCSequence::create(
-				cocos2d::CCScaleTo::create(Mod::get()->getSettingValue<double>("animation-length"), std::stof(Mod::get()->getSavedValue<std::vector<std::vector<std::string>>>("splashes-vector").at(splashIndex).at(1)) + Mod::get()->getSettingValue<double>("animation-scale")),
-				cocos2d::CCScaleTo::create(Mod::get()->getSettingValue<double>("animation-length"), std::stof(Mod::get()->getSavedValue<std::vector<std::vector<std::string>>>("splashes-vector").at(splashIndex).at(1))),
-				nullptr
-			)));
-		}
-#else
-		CCActionInterval* inEasing = Easings::returnEasingIn(Mod::get()->getSettingValue<int64_t>("easing-in"));
-		CCActionInterval* outEasing = Easings::returnEasingOut(Mod::get()->getSettingValue<int64_t>("easing-out"));
-		if(!Mod::get()->getSettingValue<bool>("dis-anim")) {
-			splash->runAction(CCRepeatForever::create(CCSequence::create(
-				inEasing,
-				outEasing,
-				nullptr
-			)));
-		}
-#endif
-		splash->setZOrder(15);
-		splash->setID("minecraft-splash");
-		addChild(splash);
-		return true;
-	}
+        auto winSize = CCDirector::get()->getWinSize();
+        auto splash = CCLabelBMFont::create(default_splashes[splashIndex][0].c_str(), "goldFont.fnt");
+        splash->setScale(std::stof(default_splashes[splashIndex][1]));
+
+        if (auto title = this->getChildByID("main-title")) {
+            splash->setPosition({
+                title->getPositionX() + (title->getContentSize().width * title->getScaleX()) * 0.42f,
+                title->getPositionY() - (title->getContentSize().height * title->getScaleY()) * 0.35f
+            });
+            splash->setRotation(-15.f);
+        } else {
+            splash->setPosition({winSize.width / 2.f + 130.f, winSize.height / 2.f + 45.f});
+            splash->setRotation(-15.f);
+        }
+
+        auto scaleUp = CCScaleTo::create(0.3f, splash->getScale() * 1.08f);
+        auto scaleDown = CCScaleTo::create(0.3f, splash->getScale());
+        splash->runAction(CCRepeatForever::create(CCSequence::create(scaleUp, scaleDown, nullptr)));
+
+        splash->setZOrder(15);
+        splash->setID("minecraft-splash");
+        this->addChild(splash);
+
+        return true;
+    }
 };
-class $modify(PauseLayer) {
-	void onQuit(CCObject* sender) {
-		if(Mod::get()->getSavedValue<std::vector<std::vector<std::string>>>("splashes-vector").size() == (size_t)1) {
-			splashIndex = 0;
-		} else {
-			std::random_device rd;
-			std::mt19937 gen(rd());
-			std::uniform_int_distribution<std::mt19937::result_type> distr(0, Mod::get()->getSavedValue<std::vector<std::vector<std::string>>>("splashes-vector").size() - 1); 
-			splashIndex = distr(gen);
-		}
-		PauseLayer::onQuit(sender);
-	}
+
+class $modify(MyPauseLayer, PauseLayer) {
+    void onQuit(CCObject* sender) {
+        std::random_device rd;
+        std::mt19937 gen(rd());
+        std::uniform_int_distribution<> distr(0, default_splashes.size() - 1);
+        splashIndex = distr(gen);
+        PauseLayer::onQuit(sender);
+    }
 };
